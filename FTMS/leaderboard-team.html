@@ -611,10 +611,13 @@
             return status === 'valid';
         }
 
+        // Normalise tags so "#028 " and "28" match
+        const cleanTag = v => String(v || '').trim().replace(/^#/, '').replace(/^0+(?=\d)/, '').toUpperCase();
+
         function processSubmissions(data) {
             if (!data || data.length < 2) return [];
             
-            const headers = data[0].map(h => h.toLowerCase().replace(/\s+/g, '_'));
+            const headers = data[0].map(h => h.toLowerCase().trim().replace(/\s+/g, '_'));
             const rows = data.slice(1);
             
             return rows.map(row => {
@@ -650,7 +653,7 @@
         function processPlayers(data) {
             if (!data || data.length < 2) return [];
             
-            const headers = data[0].map(h => h.toLowerCase().replace(/\s+/g, '_'));
+            const headers = data[0].map(h => h.toLowerCase().trim().replace(/\s+/g, '_'));
             const rows = data.slice(1);
             
             const players = {};
@@ -659,8 +662,9 @@
                 headers.forEach((header, index) => {
                     entry[header] = row[index] || '';
                 });
-                if (entry.player_tag) {
-                    players[entry.player_tag] = entry;
+                const tag = cleanTag(entry.player_tag || entry.tag);
+                    if (tag) {
+                    players[tag] = entry;
                 }
             });
             return players;
@@ -669,7 +673,7 @@
         function processTeams(data) {
             if (!data || data.length < 2) return [];
             
-            const headers = data[0].map(h => h.toLowerCase().replace(/\s+/g, '_'));
+            const headers = data[0].map(h => h.toLowerCase().trim().replace(/\s+/g, '_'));
             const rows = data.slice(1);
             
             // Debug: Log available columns
@@ -681,8 +685,9 @@
                 headers.forEach((header, index) => {
                     entry[header] = row[index] || '';
                 });
-                if (entry.teamid) {
-                    teams[entry.teamid] = entry;
+                const id = (entry.teamid || entry.team_id || entry.id || '').trim();
+                    if (id) {
+                    teams[id] = entry;
                     // Debug: Log team data
                     console.log(`Team ${entry.teamid}:`, entry);
                 }
@@ -699,7 +704,7 @@
         }
 
         function getPlayerType(submission) {
-            const player = playersData[submission.player_tag] || {};
+            const player = playersData[cleanTag(submission.player_tag)] || {};
             return (player.type || player.Type || player.player_type || '')
                 .toString()
                 .toLowerCase()
@@ -737,8 +742,8 @@
             const excludedToman = new Set(getKingImctExcludedSubmissions('toman', videoBonusEnabled));
 
             const teamSubmissions = allSubmissions.filter(submission => {
-                const player = playersData[submission.player_tag] || {};
-                const playerTeamId = player.team_id || player.teamid;
+                const player = playersData[cleanTag(submission.player_tag)] || {};
+                const playerTeamId = (player.team_id || player.teamid || '').trim();
                 return playerTeamId == teamId;
             });
 
@@ -847,8 +852,8 @@
             const teamStats = {};
             
             allSubmissions.forEach(submission => {
-                const player = playersData[submission.player_tag] || {};
-                const teamId = player.team_id || player.teamid || 'Unknown';
+                const player = playersData[cleanTag(submission.player_tag)] || {};
+                const teamId = (player.team_id || player.teamid || '').trim() || 'Unknown';
                 
                 if (!teamStats[teamId]) {
                     teamStats[teamId] = {
@@ -887,7 +892,7 @@
 
                 return {
                     teamId: team.teamId,
-                    teamName: teamInfo.team_name || teamInfo.teamid || `Team ${team.teamId}`,
+                    teamName: teamInfo.team_name || teamInfo.teamname || teamInfo.name || teamInfo.teamid || teamInfo.team_id || `Team ${team.teamId}`,
                     category: category,
                     totalSubmissions: totalSubmissions,
                     largestFish: largestFish,

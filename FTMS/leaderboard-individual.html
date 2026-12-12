@@ -587,10 +587,13 @@
             return status === 'valid';
         }
 
+        // Normalise tags so "#028 " and "28" match
+        const cleanTag = v => String(v || '').trim().replace(/^#/, '').replace(/^0+(?=\d)/, '').toUpperCase();
+
         function processSubmissions(data) {
             if (!data || data.length < 2) return [];
             
-            const headers = data[0].map(h => h.toLowerCase().replace(/\s+/g, '_'));
+            const headers = data[0].map(h => h.toLowerCase().trim().replace(/\s+/g, '_'));
             const rows = data.slice(1);
             
             return rows.map(row => {
@@ -614,7 +617,7 @@
         function processPlayers(data) {
             if (!data || data.length < 2) return [];
             
-            const headers = data[0].map(h => h.toLowerCase().replace(/\s+/g, '_'));
+            const headers = data[0].map(h => h.toLowerCase().trim().replace(/\s+/g, '_'));
             const rows = data.slice(1);
             
             const players = {};
@@ -623,8 +626,9 @@
                 headers.forEach((header, index) => {
                     entry[header] = row[index] || '';
                 });
-                if (entry.player_tag) {
-                    players[entry.player_tag] = entry;
+                const tag = cleanTag(entry.player_tag || entry.tag);
+                    if (tag) {
+                    players[tag] = entry;
                 }
             });
             return players;
@@ -633,7 +637,7 @@
         function processTeams(data) {
             if (!data || data.length < 2) return [];
             
-            const headers = data[0].map(h => h.toLowerCase().replace(/\s+/g, '_'));
+            const headers = data[0].map(h => h.toLowerCase().trim().replace(/\s+/g, '_'));
             const rows = data.slice(1);
             
             const teams = {};
@@ -642,9 +646,10 @@
                 headers.forEach((header, index) => {
                     entry[header] = row[index] || '';
                 });
-                if (entry.teamid) {
-                    teams[entry.teamid] = entry;
-                }
+                const id = (entry.teamid || entry.team_id || entry.id || '').trim();
+if (id) {
+    teams[id] = entry;
+}
             });
             return teams;
         }
@@ -652,7 +657,7 @@
         function processBoats(data) {
             if (!data || data.length < 2) return {};
             
-            const headers = data[0].map(h => h.toLowerCase().replace(/\s+/g, '_'));
+            const headers = data[0].map(h => h.toLowerCase().trim().replace(/\s+/g, '_'));
             const rows = data.slice(1);
             
             const boats = {};
@@ -693,7 +698,7 @@
             const playerStats = {};
             
             filteredSubmissions.forEach(submission => {
-                const playerTag = submission.player_tag;
+                const playerTag = cleanTag(submission.player_tag);
                 if (!playerStats[playerTag]) {
                     playerStats[playerTag] = {
                         playerTag: playerTag,
@@ -716,7 +721,7 @@
             // Calculate player statistics
             let playerRankings = Object.values(playerStats).map(player => {
                 const playerInfo = playersData[player.playerTag] || {};
-                const teamId = playerInfo.team_id || playerInfo.teamid;
+                const teamId = (playerInfo.team_id || playerInfo.teamid || '').trim();
                 const teamInfo = teamsData[teamId] || {};
                 
                 const totalSubmissions = player.submissions.length;
@@ -732,7 +737,7 @@
                     playerTag: player.playerTag,
                     playerName: playerInfo.player_name || `Player ${player.playerTag}`,
                     teamId: teamId,
-                    teamName: teamInfo.team_name || teamInfo.teamid || 'Unknown Team',
+                    teamName: teamInfo.team_name || teamInfo.teamname || teamInfo.name || teamInfo.teamid || teamInfo.team_id || 'Unknown Team',
                     totalSubmissions: totalSubmissions,
                     bestFish: bestFish,
                     averageLength: averageLength,
