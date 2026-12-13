@@ -751,22 +751,24 @@
                 return teamSubmissions
                     .filter(submission => (submission.fish_type || '').toLowerCase().trim() === fishType)
                     .filter(submission => !excluded.has(submission))
-                    .map(submission => getAdjustedFishLength(submission, videoBonusEnabled))
-                    .filter(length => length > 0)
-                    .sort((a, b) => b - a)
+                    .map(submission => ({ submission, length: getAdjustedFishLength(submission, videoBonusEnabled) }))
+                    .filter(item => item.length > 0)
+                    .sort((a, b) => b.length - a.length)
                     .slice(0, take);
             }
 
             const top3Sebarau = bestLengths('sebarau', excludedSebarau, 3);
             const top2Toman = bestLengths('toman', excludedToman, 2);
-            const top3SebarauTotal = top3Sebarau.reduce((sum, length) => sum + length, 0);
-            const top2TomanTotal = top2Toman.reduce((sum, length) => sum + length, 0);
+            const top3SebarauTotal = top3Sebarau.reduce((sum, item) => sum + item.length, 0);
+            const top2TomanTotal = top2Toman.reduce((sum, item) => sum + item.length, 0);
 
             return {
                 points: top3SebarauTotal + top2TomanTotal,
                 top3SebarauTotal,
                 top2TomanTotal,
-                longestSebarau: top3Sebarau[0] || 0
+                longestSebarau: top3Sebarau[0]?.length || 0,
+                countedSebarau: top3Sebarau,
+                countedToman: top2Toman
             };
         }
 
@@ -902,6 +904,8 @@
                     top3SebarauTotal: kingImct.top3SebarauTotal,
                     top2TomanTotal: kingImct.top2TomanTotal,
                     longestSebarau: kingImct.longestSebarau,
+                    countedSebarau: kingImct.countedSebarau,
+                    countedToman: kingImct.countedToman,
                     submissions: team.submissions
                 };
             });
@@ -1077,8 +1081,65 @@
                     </div>
                 </div>
             `;
-            
+
+            card.style.cursor = 'pointer';
+            card.tabIndex = 0;
+            card.addEventListener('click', () => showTeamDetails(team));
+            card.addEventListener('keydown', e => { if (e.key === 'Enter') showTeamDetails(team); });
+
             return card;
+        }
+
+        const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+
+        function mediaHtml(url, label) {
+            url = String(url || '').trim();
+            if (!/^https?:\/\//i.test(url)) return '';
+            const id = url.includes('drive.google.com') && (url.match(/\/d\/([\w-]+)/) || url.match(/[?&]id=([\w-]+)/) || [])[1];
+            const view = id
+                ? `<iframe src="https://drive.google.com/file/d/${id}/preview" loading="lazy" allowfullscreen style="width:100%;height:260px;border:0;border-radius:8px;"></iframe>`
+                : `<img src="${esc(url)}" alt="${label}" loading="lazy" style="width:100%;border-radius:8px;">`;
+            return `<div style="margin-top:8px;"><div>${label}</div>${view}<a href="${esc(url)}" target="_blank" rel="noopener">Open ${label.toLowerCase()}</a></div>`;
+        }
+
+        // First non-empty column whose header matches
+        function findColumn(entry, pattern) {
+            const key = Object.keys(entry).find(k => pattern.test(k) && String(entry[k]).trim());
+            return key ? entry[key] : '';
+        }
+
+        function showTeamDetails(team) {
+            const bonusOn = document.getElementById('videoBonusToggle')?.checked ?? false;
+            const section = (title, items) => `<h3 style="margin:16px 0 8px;">${title}</h3>` + (items.length ? items.map(({ submission: sub, length }, i) => {
+                const player = playersData[cleanTag(sub.player_tag)] || {};
+                const video = String(sub.release_video || '').trim();
+                return `<div style="border:1px solid #ddd;border-radius:10px;padding:12px;margin-bottom:12px;">
+                    <strong>${i + 1}. ${esc(player.player_name || 'Player ' + sub.player_tag)} (#${esc(sub.player_tag)})</strong>
+                    <div>${length.toFixed(1)} cm${bonusOn && video ? ' (includes +10 video bonus)' : ''}</div>
+                    ${mediaHtml(findColumn(sub, /(length.*pic|lenght.*pic|picture.*length|picture.*lenght)/), 'Length photo')}
+                    ${mediaHtml(findColumn(sub, /(with_?fish|^fish_picture|second_picture|picture2)/), 'Photo with fish')}
+                    ${mediaHtml(video, 'Release video')}
+                </div>`;
+            }).join('') : '<p>No submissions counted.</p>');
+
+            const overlay = document.createElement('div');
+            overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:1000;overflow-y:auto;padding:16px;';
+            overlay.innerHTML = `<div style="background:#fff;color:#222;max-width:600px;margin:0 auto;border-radius:12px;padding:16px;">
+                <button type="button" style="float:right;font-size:1.5em;border:0;background:none;cursor:pointer;" aria-label="Close">&times;</button>
+                <h2>${esc(team.teamName)}</h2>
+                <p>Team points: <strong>${team.teamPoints.toFixed(1)}</strong></p>
+                ${section(`Top 3 Sebarau (${team.top3SebarauTotal.toFixed(1)} cm)`, team.countedSebarau)}
+                ${section(`Top 2 Toman (${team.top2TomanTotal.toFixed(1)} cm)`, team.countedToman)}
+            </div>`;
+
+            const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); document.body.style.overflow = ''; };
+            const onKey = e => { if (e.key === 'Escape') close(); };
+            overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+            overlay.querySelector('button').addEventListener('click', close);
+            document.addEventListener('keydown', onKey);
+            document.body.style.overflow = 'hidden';
+            document.body.appendChild(overlay);
+            overlay.querySelector('button').focus();
         }
     </script>
 </body>
